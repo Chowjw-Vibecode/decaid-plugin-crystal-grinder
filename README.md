@@ -1,10 +1,16 @@
-# 小方 · CRYSTAL 控制器 0.2.1
+# 小方 · CRYSTAL 控制器 0.2.2
 
 Decaid 独立磨豆机插件，兼容「这一杯 · OneCup」与支持插件页面入口的 Streamline。皮肤与磨豆机插件分别安装、分别更新。
 
+## 0.2.2 更新
+
+- 修复「读取其他方案」遇到旧方案库读取错误时整页报错的问题。列表保留当前磨豆机可读的方案，并提示列表可能不完整。
+- 新保存的方案使用固定长度的编号，按磨豆机和咖啡曲线分别保存。重新读取并核对参数后，面板才显示保存成功。
+- 暂时读不到设备参数时，面板会标明「上次设置 · 设备待确认」。读回成功后显示设备确认的参数。
+
 ## 下载与安装
 
-[国内发行页](https://gitee.com/chowjw/decaid-plugin-crystal-grinder/releases/tag/v0.2.1) · [国内 ZIP](https://gitee.com/chowjw/decaid-plugin-crystal-grinder/releases/download/v0.2.1/thiscup-crystal.reaplugin.zip) · [GitHub 发行页](https://github.com/Chowjw-Vibecode/decaid-plugin-crystal-grinder/releases/tag/v0.2.1) · [直接下载 ZIP](https://github.com/Chowjw-Vibecode/decaid-plugin-crystal-grinder/releases/download/v0.2.1/thiscup-crystal.reaplugin.zip)
+[国内发行页](https://gitee.com/chowjw/decaid-plugin-crystal-grinder/releases/tag/v0.2.2) · [国内 ZIP](https://gitee.com/chowjw/decaid-plugin-crystal-grinder/releases/download/v0.2.2/thiscup-crystal.reaplugin.zip) · [GitHub 发行页](https://github.com/Chowjw-Vibecode/decaid-plugin-crystal-grinder/releases/tag/v0.2.2) · [直接下载 ZIP](https://github.com/Chowjw-Vibecode/decaid-plugin-crystal-grinder/releases/download/v0.2.2/thiscup-crystal.reaplugin.zip)
 
 推荐在 Decaid 中打开 **Plugins → Plugin actions → Install plugin → GitHub Release**：
 
