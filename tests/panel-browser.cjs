@@ -5,13 +5,34 @@ const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),asse
  const deviceId='plugin:thiscup-crystal.reaplugin:crystal:fixture-a';
  const profile={title:'HyperEx 2.1',steps:[{flow:3,seconds:7}],target_weight:100};
  const state={available:true,connected:true,state:'idle',busy:false,deviceId,deviceName:'CRYSTAL',deviceAlias:'我的 Crystal',multiDevice:true,preferencesReady:true,workflowReady:true,initialized:true,parametersConfirmed:true,commandFence:{instanceId:'test',revision:1},values:{targetAngle:550,servoAngle:550,motorRpm:900,feedRpm:30,sysState:0,bootSign:1},config:{grindSize:550,motorRpm:900,feedRpm:30,bootMode:'manual'},devices:[{id:deviceId,name:'CRYSTAL',alias:'我的 Crystal'},{id:'plugin:thiscup-crystal.reaplugin:crystal:fixture-b',name:'小方'}],operations:[]};
- const writes=[],errors=[];const browser=await chromium.launch({headless:true});const page=await browser.newPage({viewport:{width:1280,height:800}});page.on('pageerror',e=>errors.push(e.message));
+ const writes=[], errors=[], saved=new Map(), storeReads=[];
+ const current='/api/v1/store/thiscup-crystal-recipes-v3';
+ const broken=new Set(['/api/v1/store/thiscup-crystal-recipes-v2','/api/v1/store/thiscup-crystal-recipes']);
+ let oldStoreFailed=false;const browser=await chromium.launch({headless:true});const page=await browser.newPage({viewport:{width:1280,height:800}});page.on('pageerror',e=>errors.push(e.message));
  await page.addInitScript(()=>{window.WebSocket=class{constructor(){setTimeout(()=>this.onopen?.(),5)}close(){}};});
- await page.route('http://fixture.test/**',async route=>{
+ await page.route('**/*',async route=>{
+  if(new URL(route.request().url()).hostname!=='fixture.test')return route.abort();
   const url=new URL(route.request().url()),asset=url.searchParams.get('asset');
   if(url.pathname.endsWith('/ui')&&route.request().method()==='GET'&&url.searchParams.get('state')!=='1'){const a=assets[asset||'index.html'];return route.fulfill({status:a?200:404,contentType:a?.type||'text/plain',body:a?.body||'missing'});}
   let data=null;
-  if(route.request().method()!=='GET'){writes.push(route.request().postDataJSON());return route.fulfill({status:400,contentType:'application/json',body:JSON.stringify({ok:false,error:'fixture blocks motor writes'})});}
+  const method=route.request().method();
+  if(method!=='GET'){
+   writes.push({path:url.pathname,method});
+   if(method==='POST'&&url.pathname.startsWith(current+'/')){
+    saved.set(url.pathname.slice(current.length+1),route.request().postDataJSON());
+    return route.fulfill({json:{}});
+   }
+   return route.fulfill({status:400,json:{ok:false,error:'fixture blocks device or historical store writes'}});
+  }
+  if(url.pathname.startsWith('/api/v1/store/')){
+   const store=url.pathname.split('/').slice(0,5).join('/');
+   storeReads.push(url.pathname);
+   if(oldStoreFailed&&broken.has(store))return route.fulfill({status:500,json:{error:'Storage unavailable'}});
+   if(store===current) {
+    const result=url.searchParams.has('full')?Object.fromEntries(saved):saved.get(url.pathname.slice(current.length+1));
+    return route.fulfill({contentType:'application/json',body:JSON.stringify(result??null)});
+   }
+  }
   if(url.pathname.endsWith('/workflow'))data={id:'w1',profile};
   else if(url.pathname.endsWith('/profiles'))data=[{id:'p1',profile}];
   else if(url.pathname.endsWith('/ui'))data=state;
@@ -24,6 +45,35 @@ const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),asse
  await page.locator('[data-gp="start"]:not([disabled])').waitFor();
  for(const theme of ['dark','light']){await page.evaluate(t=>document.documentElement.dataset.theme=t,theme);await page.screenshot({path:path.join(output,`panel-${theme}.png`)});}
  await page.locator('[data-gp="devices"]').click();await page.locator('.gp-device-card').first().waitFor();assert.equal(await page.locator('.gp-device-card').count(),2);await page.screenshot({path:path.join(output,'devices.png')});
- assert.equal(writes.length,0);assert.deepEqual(errors,[]);
- console.log(JSON.stringify({loaded:true,dualDevices:2,noWrites:true,errors,output}));await browser.close();
+ assert.deepEqual(writes,[]);
+ oldStoreFailed=true;
+ await page.reload();
+ await page.locator('.gp-feedback').filter({hasText:'曲线方案暂时无法读取'}).waitFor();
+ assert.deepEqual(await page.locator('[data-gp="edit"] strong').allTextContents(),['550','900','30']);
+ await page.locator('[data-gp="recipes"]').click();
+ await page.locator('.gp-recipe-view').getByText('部分研磨方案暂时无法读取').waitFor();
+ assert.equal(await page.getByText('还没有保存的方案').count(),0);
+ assert.deepEqual(writes,[]);
+ await page.locator('.gp-recipe-view [data-gp="main"]').click();
+ await page.locator('[data-gp="increment"][data-field="grindSize"][data-delta="1"]').click();
+ await page.locator('[data-gp="save"]').click();
+ await page.locator('.gp-feedback').filter({hasText:'已保存到'}).waitFor();
+ assert.equal(saved.size,1);
+ const [key,record]=[...saved][0];
+ assert.equal(Buffer.byteLength(key),37);
+ assert.equal(record.deviceId,deviceId);
+ assert.equal(record.profileId,'p1');
+ assert.equal(record.config.grindSize,551);
+ assert.deepEqual(writes,[{path:current+'/'+key,method:'POST'}]);
+ assert(storeReads.filter(path=>path===current+'/'+key).length>=3);
+ await page.reload();
+ await page.locator('[data-gp="edit"][data-field="grindSize"] strong').filter({hasText:'551'}).waitFor();
+ assert.equal(await page.locator('.gp-feedback').filter({hasText:'曲线方案暂时无法读取'}).count(),0);
+ await page.locator('[data-gp="recipes"]').click();
+ await page.locator('.gp-recipe-view').getByText('部分研磨方案暂时无法读取').waitFor();
+ assert.equal(await page.locator('.gp-recipe').count(),1);
+ assert.equal(await page.locator('.gp-recipe strong').textContent(),profile.title);
+ assert.deepEqual(writes,[{path:current+'/'+key,method:'POST'}]);
+ assert.deepEqual(errors,[]);
+ console.log(JSON.stringify({loaded:true,dualDevices:2,legacyStore500:true,shortKeyBytes:37,recipeWrites:1,deviceWrites:0,errors,output}));await browser.close();
 })().catch(e=>{console.error(e);process.exit(1)});
