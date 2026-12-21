@@ -15,9 +15,9 @@ Decaid 独立磨豆机插件，兼容「这一杯 · OneCup」与支持插件页
 
 ## 下载与安装
 
-以下链接指向已发布的 0.2.2 版。
+与 OneCup 0.2.48 配套使用。独立面板与皮肤均只读写第三版研磨方案库，不会迁移或删除旧库。
 
-[国内发行页](https://gitee.com/chowjw/decaid-plugin-crystal-grinder/releases/tag/v0.2.2) · [国内 ZIP](https://gitee.com/chowjw/decaid-plugin-crystal-grinder/releases/download/v0.2.2/thiscup-crystal.reaplugin.zip) · [GitHub 发行页](https://github.com/Chowjw-Vibecode/decaid-plugin-crystal-grinder/releases/tag/v0.2.2) · [直接下载 ZIP](https://github.com/Chowjw-Vibecode/decaid-plugin-crystal-grinder/releases/download/v0.2.2/thiscup-crystal.reaplugin.zip)
+[国内发行页](https://gitee.com/chowjw/decaid-plugin-crystal-grinder/releases/tag/v0.2.3) · [国内 ZIP](https://gitee.com/chowjw/decaid-plugin-crystal-grinder/releases/download/v0.2.3/thiscup-crystal.reaplugin.zip) · [GitHub 发行页](https://github.com/Chowjw-Vibecode/decaid-plugin-crystal-grinder/releases/tag/v0.2.3) · [直接下载 ZIP](https://github.com/Chowjw-Vibecode/decaid-plugin-crystal-grinder/releases/download/v0.2.3/thiscup-crystal.reaplugin.zip)
 
 推荐在 Decaid 中打开 **Plugins → Plugin actions → Install plugin → GitHub Release**：
 
