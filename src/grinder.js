@@ -249,13 +249,17 @@ export function createGrinderClient({ baseUrl, fetchImpl = globalThis.fetch, sle
     try { return await fn(token); }
     finally { if (generation === token) operation = null; await getState().catch(() => {}); }
   }
-  async function waitForOperation(receipt, token, deviceId) {
+  async function waitForOperation(receipt, token, deviceId, kind, instanceId) {
     if (!receipt?.operationId) throw new GrinderError('小方未返回操作凭据，请先读取状态', 'missing_receipt');
     const deadline=now()+80000;
     while (true) {
       check(token); const state=await getState(); check(token);sameDevice(state,deviceId);
       if (!state.available||!state.connected) throw new GrinderError('小方连接已中断；操作不会自动重试', 'not_connected');
       const record=state.operations?.find(item=>item.id===receipt.operationId);
+      if (!instanceId || state.commandFence?.instanceId!==instanceId ||
+          (receipt.instanceId!==undefined && receipt.instanceId!==instanceId) ||
+          (receipt.kind!==undefined && receipt.kind!==kind) || (record && record.kind!==kind))
+        throw new GrinderError('磨豆机操作回执无法确认，请检查设备；不会重复发送','receipt_mismatch');
       if (record?.status==='done') return state;
       if (record?.status==='error') throw new GrinderError(record.error||'小方未完成操作', record.code||'device_rejected');
       if (record?.status==='cancelled') throw new GrinderError(record.error||'操作已停止', 'cancelled');
@@ -271,7 +275,7 @@ export function createGrinderClient({ baseUrl, fetchImpl = globalThis.fetch, sle
   async function atomicCommand(kind,config,token,commandFence,beforeSend,expectedWorkflow,deviceId) {
     await ensureReady(deviceId);check(token);beforeSend?.();
     const receipt=await command(kind,{deviceId,config,commandFence,expectedWorkflow});check(token);
-    const result=await waitForOperation(receipt,token,deviceId);
+    const result=await waitForOperation(receipt,token,deviceId,kind,commandFence.instanceId);
     if(kind==='apply'){
       const v=result.values;
       if(result.parametersConfirmed===false||!v||v.targetAngle!==config.grindSize||v.motorRpm!==config.motorRpm||v.feedRpm!==config.feedRpm)
@@ -293,11 +297,22 @@ export function createGrinderClient({ baseUrl, fetchImpl = globalThis.fetch, sle
   async function stop() {
     // Stop must not wait behind adjustment or a pending start sequence.
     if(!cached?.deviceId)await getState();
-    const deviceId=selectedId(),token=++generation; operation = 'stopping';publish({...cached,busy:true,operation:'stopping'});
-    try { const receipt=await command('stop',{deviceId}); return await waitForOperation(receipt,token,deviceId); }
+    const deviceId=selectedId(),instanceId=cached?.commandFence?.instanceId,token=++generation; operation = 'stopping';
+    invalidate('checking','stop_requested');
+    try {
+      const receipt=await command('stop',{deviceId});
+      return await waitForOperation(receipt,token,deviceId,'stop',receipt?.instanceId??instanceId);
+    }
     finally { if(token===generation)operation=null; await getState().catch(() => {}); }
   }
-  async function readAll() { if(!cached?.deviceId)await getState();const deviceId=selectedId();return run('reading',async token=>waitForOperation(await command('readAll',{deviceId}),token,deviceId)); }
+  async function readAll() {
+    if(!cached?.deviceId)await getState();
+    const deviceId=selectedId(),instanceId=cached?.commandFence?.instanceId;
+    return run('reading',async token=>{
+      const receipt=await command('readAll',{deviceId});
+      return waitForOperation(receipt,token,deviceId,'readAll',receipt?.instanceId??instanceId);
+    });
+  }
   const recipeStore = '/store/thiscup-crystal-recipes-v3';
   const oldStores = ['/store/thiscup-crystal-recipes', '/store/thiscup-crystal-recipes-v2'];
   const legacyMapPath = '/store/thiscup/crystalRecipes';

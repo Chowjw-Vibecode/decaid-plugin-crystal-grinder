@@ -1,6 +1,11 @@
-# 小方 · CRYSTAL 控制器 0.2.2
+# 小方 · CRYSTAL 控制器 0.2.3
 
 Decaid 独立磨豆机插件，兼容「这一杯 · OneCup」与支持插件页面入口的 Streamline。皮肤与磨豆机插件分别安装、分别更新。
+
+## 0.2.3 更新
+
+- 停止和读取设备参数时，插件会返回本次运行的实例编号和操作类型。插件重载后，面板可据此核对结果，避免将已完成的操作误报为未确认。
+- 独立面板与 OneCup 使用相同的回执校验规则。若设备、插件实例或操作类型不符，面板会提示检查设备，不会重复发送命令。
 
 ## 0.2.2 更新
 
@@ -9,6 +14,8 @@ Decaid 独立磨豆机插件，兼容「这一杯 · OneCup」与支持插件页
 - 暂时读不到设备参数时，面板会标明「上次设置 · 设备待确认」。读回成功后显示设备确认的参数。
 
 ## 下载与安装
+
+以下链接指向已发布的 0.2.2 版。
 
 [国内发行页](https://gitee.com/chowjw/decaid-plugin-crystal-grinder/releases/tag/v0.2.2) · [国内 ZIP](https://gitee.com/chowjw/decaid-plugin-crystal-grinder/releases/download/v0.2.2/thiscup-crystal.reaplugin.zip) · [GitHub 发行页](https://github.com/Chowjw-Vibecode/decaid-plugin-crystal-grinder/releases/tag/v0.2.2) · [直接下载 ZIP](https://github.com/Chowjw-Vibecode/decaid-plugin-crystal-grinder/releases/download/v0.2.2/thiscup-crystal.reaplugin.zip)
 
