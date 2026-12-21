@@ -314,8 +314,6 @@ export function createGrinderClient({ baseUrl, fetchImpl = globalThis.fetch, sle
     });
   }
   const recipeStore = '/store/thiscup-crystal-recipes-v3';
-  const oldStores = ['/store/thiscup-crystal-recipes', '/store/thiscup-crystal-recipes-v2'];
-  const legacyMapPath = '/store/thiscup/crystalRecipes';
   const isMap = value => value !== null && typeof value === 'object' && !Array.isArray(value);
   const storeUnavailable = () => new GrinderError('研磨方案库未能完整读取，请重试', 'recipe_store_unavailable');
   let recipeListStatus = null;
@@ -330,23 +328,14 @@ export function createGrinderClient({ baseUrl, fetchImpl = globalThis.fetch, sle
     return hash.toString(16).padStart(16, '0');
   }
   const recipeKey = (deviceId, profileId) => `d-${fingerprint(deviceId)}-p-${fingerprint(profileId)}`;
-  const oldEncode = id => Array.from(id, c => c.codePointAt(0).toString(16)).join('-');
-  const oldProfileKey = id => 'p-' + oldEncode(id);
-  const oldDeviceKey = (deviceId, profileId) => `d-${oldEncode(deviceId)}--${oldProfileKey(profileId)}`;
   const matchesIdentity = (record, deviceId, profileId) =>
     record?.schemaVersion === 4 && record.deviceId === deviceId && record.profileId === profileId;
   const readStore = path => request(path, 'GET', undefined, 8000);
 
-  async function readLinked(path, deviceId, profileId) {
-    try {
-      const record = await readStore(path);
-      if (record === null) return null;
-      if (matchesIdentity(record, deviceId, profileId)) return validateGrinderConfig(record.config);
-    } catch {
-      // A failed read or malformed record cannot prove absence. A readable
-      // older copy can still supply this exact grinder/profile combination.
-    }
-    return undefined;
+  function recipeConfig(record) {
+    if (typeof record?.title !== 'string' || !record.title.trim()) return null;
+    try { return validateGrinderConfig(record.config); }
+    catch { return null; }
   }
 
   async function getRecipe(profile) {
@@ -355,74 +344,36 @@ export function createGrinderClient({ baseUrl, fetchImpl = globalThis.fetch, sle
     if (!cached) await getState();
     if (!cached?.deviceId) return null;
     const deviceId = selectedId(), {profileId} = identity;
-    const current = await readLinked(`${recipeStore}/${recipeKey(deviceId, profileId)}`, deviceId, profileId);
-    let results = [current];
-    if (!current) {
-      const key = oldDeviceKey(deviceId, profileId);
-      const older = await Promise.all(oldStores.map(store => readLinked(`${store}/${key}`, deviceId, profileId)));
-      results = [current, ...older.reverse()];
-    }
+    const record = await readStore(`${recipeStore}/${recipeKey(deviceId, profileId)}`).catch(() => undefined);
     sameDevice(await getState(), deviceId);
-    const config = results.find(Boolean);
-    if (config) return config;
-    if (results.includes(undefined)) throw storeUnavailable();
-    return null;
-  }
-
-  // null means a valid record for another grinder. undefined means that this
-  // entry cannot be trusted and the list must be marked as partially read.
-  function listEntry(store, key, record, deviceId) {
-    if (!isMap(record?.config) || typeof record.title !== 'string' || !record.title) return undefined;
-    const otherDevice = record.deviceId != null && record.deviceId !== deviceId;
-    if (store === legacyMapPath) {
-      return otherDevice ? null : ['legacy:' + key, {...record, key, legacy:true}];
-    }
-    const {profileId} = record;
-    if (typeof profileId !== 'string' || !profileId) return undefined;
-    if (store !== recipeStore && record.schemaVersion === 3 && key === oldProfileKey(profileId)) {
-      return otherDevice ? null : ['unlinked:' + profileId, {...record, key, legacy:true}];
-    }
-    if (record.schemaVersion !== 4 || typeof record.deviceId !== 'string' || !record.deviceId) return undefined;
-    const expectedKey = store === recipeStore ? recipeKey(record.deviceId, profileId) : oldDeviceKey(record.deviceId, profileId);
-    if (key !== expectedKey) return undefined;
-    if (otherDevice) return null;
-    try {
-      validateGrinderConfig(record.config);
-    } catch {
-      return undefined;
-    }
-    return ['linked:' + profileId, {...record, key, legacy:false}];
+    if (record === null) return null;
+    const config = matchesIdentity(record, deviceId, profileId) && recipeConfig(record);
+    if (!config) throw storeUnavailable();
+    return config;
   }
 
   async function listRecipes() {
     if (!cached) await getState();
     const deviceId = cached?.deviceId;
-    const stores = [legacyMapPath, ...oldStores, recipeStore];
-    const sources = await Promise.allSettled(stores.map(store => readStore(store === legacyMapPath ? store : store + '?full=1')));
+    const entries = await readStore(recipeStore + '?full=1').catch(() => null);
     sameDevice(await getState(), deviceId);
-    const recipes = new Map();
-    let readable = 0, invalidRecords = false;
-    for (const [index, source] of sources.entries()) {
-      if (source.status !== 'fulfilled') continue;
-      const store = stores[index];
-      // The oldest collection was held in one optional key. An absent key
-      // returns JSON null. All namespace lists must return an object.
-      const entries = store === legacyMapPath && source.value === null ? {} : source.value;
-      if (!isMap(entries)) continue;
-      readable++;
-      for (const [key, record] of Object.entries(entries)) {
-        const entry = listEntry(store, key, record, deviceId);
-        // A newer record may supersede only the same verified identity.
-        if (entry) recipes.set(...entry);
-        else if (entry === undefined) invalidRecords = true;
-      }
-    }
-    if (!readable) {
+    if (!isMap(entries)) {
       recipeListStatus = 'unavailable';
       throw storeUnavailable();
     }
-    recipeListStatus = readable === sources.length && !invalidRecords ? 'complete' : 'partial';
-    return [...recipes.values()];
+    const recipes = [];
+    recipeListStatus = 'complete';
+    for (const [key, record] of Object.entries(entries)) {
+      const {deviceId:owner, profileId} = record ?? {};
+      const config = recipeConfig(record);
+      if (!config || record.schemaVersion !== 4 || typeof owner !== 'string' || !owner ||
+          typeof profileId !== 'string' || !profileId || key !== recipeKey(owner, profileId)) {
+        recipeListStatus = 'partial';
+        continue;
+      }
+      if (owner === deviceId) recipes.push({...record, key, config});
+    }
+    return recipes;
   }
 
   async function saveRecipe(profile, input, {beforeSend}={}) {
@@ -450,7 +401,6 @@ export function createGrinderClient({ baseUrl, fetchImpl = globalThis.fetch, sle
   return { getState, observe, refreshObservation, listDevices, selectDevice, renameDevice, connect, readAll, apply, start, stop, getRecipe, listRecipes, saveRecipe,
     subscribe(fn) { listeners.add(fn); if (cached) fn(clone(cached)); return () => listeners.delete(fn); },
     get recipeListStatus() { return recipeListStatus; },
-    get previousRecipesUnavailable() { return recipeListStatus === 'partial' || recipeListStatus === 'unavailable'; },
     get cachedState() { return clone(cached); }
   };
 }

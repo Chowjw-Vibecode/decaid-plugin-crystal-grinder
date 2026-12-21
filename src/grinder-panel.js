@@ -10,8 +10,8 @@ GP_TEXT.zh.unavailableNote='可以手动研磨；安装小方插件后即可在�
 GP_TEXT.en.unavailableNote='You can grind manually. Install the CRYSTAL plugin to control it here.';
 Object.assign(GP_TEXT.zh,{previousSettings:'上次设置 · 设备待确认',needsSettings:'设备参数待确认；请填入或借用有效方案，再明确应用',deviceRead:'已读取设备参数',readKept:'设备读数已更新，当前草稿保留',connectedRead:'已连接 · 已读取设备参数',connectedRecipe:'已连接 · 已读取曲线方案',readIncomplete:'已连接，设备参数尚未读取完整',unconfirmed:'尚未确认',timedNote:'时长：在磨豆机上设置'});
 Object.assign(GP_TEXT.en,{previousSettings:'Previous settings · Device not confirmed',needsSettings:'Device settings are unconfirmed. Enter or borrow a valid recipe, then apply it.',deviceRead:'Grinder settings loaded',readKept:'Device readings updated; your draft is unchanged',connectedRead:'Connected · Grinder settings loaded',connectedRecipe:'Connected · Profile recipe loaded',readIncomplete:'Connected; waiting for complete device readings',unconfirmed:'Not yet confirmed',timedNote:'Duration is set on the grinder'});
-Object.assign(GP_TEXT.zh,{savedTo:'已保存到',savedAfterChange:'当前曲线已更换，请返回后重新打开小方。',saveNeedsProfile:'重试保存研磨方案',legacyRecipe:'旧方案 · 未关联',profileChanged:'曲线已更换或发生冲突，请返回后重新打开小方。草稿未应用。'});
-Object.assign(GP_TEXT.en,{savedTo:'Saved to',savedAfterChange:'The current profile changed. Go back and reopen the grinder.',saveNeedsProfile:'Retry saving recipe',legacyRecipe:'Legacy · Unlinked',profileChanged:'The profile changed or has a conflict. Go back and reopen the grinder. Your draft has not been applied.'});
+Object.assign(GP_TEXT.zh,{savedTo:'已保存到',savedAfterChange:'当前曲线已更换，请返回后重新打开小方。',saveNeedsProfile:'重试保存研磨方案',profileChanged:'曲线已更换或发生冲突，请返回后重新打开小方。草稿未应用。'});
+Object.assign(GP_TEXT.en,{savedTo:'Saved to',savedAfterChange:'The current profile changed. Go back and reopen the grinder.',saveNeedsProfile:'Retry saving recipe',profileChanged:'The profile changed or has a conflict. Go back and reopen the grinder. Your draft has not been applied.'});
 Object.assign(GP_TEXT.zh,{chooseDevice:'选择磨豆机',deviceName:'磨豆机名称',rename:'改名',saveName:'保存名称',scan:'扫描设备',noDevices:'未发现磨豆机',choose:'使用这台',emptyGuide:'在研磨页保存方案后，可在这里借用。',selectedDevice:'当前选择',unknownDevice:'选择磨豆机',deviceChanged:'设备已切换，正在读取对应方案',nameRequired:'请输入名称（最多24个字）',deviceConflict:'设备已切换，请确认当前磨豆机后再操作'});
 Object.assign(GP_TEXT.en,{chooseDevice:'Choose a grinder',deviceName:'Grinder name',rename:'Rename',saveName:'Save name',scan:'Scan',noDevices:'No grinders found',choose:'Use this grinder',emptyGuide:'Save a grind recipe to a profile to reuse it here.',selectedDevice:'Selected',unknownDevice:'Choose a grinder',deviceChanged:'Grinder changed. Loading its recipe…',nameRequired:'Enter a name (up to 24 characters)',deviceConflict:'The selected grinder changed. Check the device before continuing.'});
 Object.assign(GP_TEXT.zh,{recipeUnread:'曲线方案暂时无法读取',partialRecipes:'部分研磨方案暂时无法读取',unavailableRecipes:'研磨方案列表暂时无法读取',retryRecipes:'请稍后重新打开方案列表。'});
@@ -303,7 +303,7 @@ export function mountGrinderUI(container,{client,getWorkflow,getProfileIdentity=
     const message=t(recipeListStatus==='unavailable'?'unavailableRecipes':'partialRecipes');
     let content;
     if(recipes.length){
-      content=(incomplete?`<p role="status">${message}</p>`:'')+recipes.map((r,i)=>`<button type="button" class="gp-recipe" data-gp="borrow" data-index="${i}"><strong>${gpEscape(r.title||r.key)}</strong><small>${r.legacy?`${t('legacyRecipe')} · `:''}${gpEscape(r.config?.grindSize??'—')} μm · ${gpEscape(r.config?.motorRpm??'—')} rpm · ${gpEscape(t(r.config?.bootMode||'manual'))}</small><span>↗</span></button>`).join('');
+      content=(incomplete?`<p role="status">${message}</p>`:'')+recipes.map((r,i)=>`<button type="button" class="gp-recipe" data-gp="borrow" data-index="${i}"><strong>${gpEscape(r.title||r.key)}</strong><small>${gpEscape(r.config?.grindSize??'—')} μm · ${gpEscape(r.config?.motorRpm??'—')} rpm · ${gpEscape(t(r.config?.bootMode||'manual'))}</small><span>↗</span></button>`).join('');
     }else{
       content=`<div class="gp-empty" role="status"><strong>${incomplete?message:t('empty')}</strong><p>${t(incomplete?'retryRecipes':'emptyGuide')}</p></div>`;
     }
@@ -338,7 +338,7 @@ export function mountGrinderUI(container,{client,getWorkflow,getProfileIdentity=
       const revision=deviceRevision;
       await action('loading',async()=>{
         let result=[],status;
-        try{result=await api.listRecipes()||[];status=api.recipeListStatus||(api.previousRecipesUnavailable?'partial':'complete');}
+        try{result=await api.listRecipes()||[];status=api.recipeListStatus||'complete';}
         catch{status='unavailable';}
         if(disposed||revision!==deviceRevision||(api.listDevices&&activeDeviceId!==api.cachedState?.deviceId))return;
         recipes=result;recipeListStatus=status;view='recipes';note=dirty?t('draft'):connectionNote();
